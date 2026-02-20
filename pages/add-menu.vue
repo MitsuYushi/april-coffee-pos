@@ -5,9 +5,8 @@
         April Coffee and Bakery
       </h1>
       <nav class="nav">
-        <NuxtLink to="/" class="nav-btn">
-          ← Back to POS
-        </NuxtLink>
+        <NuxtLink to="/back-office" class="nav-btn">← Menu Management</NuxtLink>
+        <NuxtLink to="/" class="nav-btn">POS</NuxtLink>
       </nav>
     </header>
 
@@ -180,9 +179,7 @@ const handleSubmit = async () => {
       selectedCategory.value = availableCategories.value[0]
       useCustomCategory.value = false
       customCategory.value = ''
-      
-      // Navigate back to main page
-      router.push('/')
+      router.push('/back-office')
     }
   } catch (error) {
     console.error('Error creating menu item:', error)
@@ -197,7 +194,7 @@ const handleSubmit = async () => {
 }
 
 const goBack = () => {
-  router.push('/')
+  router.push('/back-office')
 }
 </script>
 

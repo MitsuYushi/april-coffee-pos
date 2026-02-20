@@ -1,42 +1,95 @@
 <template>
   <div class="app">
-    <header class="header">
-      <h1 class="brand">
-        April Coffee Back Office
-      </h1>
-      <nav class="nav">
-        <NuxtLink to="/" class="nav-btn">
-          ← POS
-        </NuxtLink>
+    <aside class="app-sidebar">
+      <div class="sidebar-logo">RestoPOS</div>
+      <nav class="sidebar-nav">
+        <div class="sidebar-section">
+          <span class="sidebar-section-title">MAIN</span>
+          <NuxtLink to="/?tab=Orders" class="sidebar-item">
+            <span class="sidebar-icon">🛒</span>
+            <span>Orders</span>
+          </NuxtLink>
+          <NuxtLink to="/?tab=Table" class="sidebar-item">
+            <span class="sidebar-icon">▢</span>
+            <span>Tables</span>
+          </NuxtLink>
+        </div>
+        <div class="sidebar-section">
+          <span class="sidebar-section-title">MANAGEMENT</span>
+          <NuxtLink to="/?tab=Inventory" class="sidebar-item">
+            <span class="sidebar-icon">📦</span>
+            <span>Inventory</span>
+          </NuxtLink>
+          <NuxtLink to="/?tab=Staff" class="sidebar-item">
+            <span class="sidebar-icon">👥</span>
+            <span>Staff</span>
+          </NuxtLink>
+          <NuxtLink to="/?tab=Customer" class="sidebar-item">
+            <span class="sidebar-icon">👤</span>
+            <span>Customers</span>
+          </NuxtLink>
+          <span class="sidebar-item active">
+            <span class="sidebar-icon">☰</span>
+            <span>Menu Management</span>
+          </span>
+          <NuxtLink to="/?tab=Payments" class="sidebar-item">
+            <span class="sidebar-icon">💵</span>
+            <span>Payments</span>
+          </NuxtLink>
+        </div>
+        <div class="sidebar-section">
+          <span class="sidebar-section-title">REPORTS</span>
+          <NuxtLink to="/?tab=Dashboard" class="sidebar-item">
+            <span class="sidebar-icon">📊</span>
+            <span>Dashboard</span>
+          </NuxtLink>
+        </div>
+        <div class="sidebar-section">
+          <span class="sidebar-section-title">SETTINGS</span>
+          <NuxtLink to="/?tab=Settings" class="sidebar-item">
+            <span class="sidebar-icon">⚙</span>
+            <span>Settings</span>
+          </NuxtLink>
+        </div>
       </nav>
-    </header>
+    </aside>
 
-    <main class="backoffice-main">
-      <aside class="backoffice-sidebar">
-        <h2 class="sidebar-title">Back Office</h2>
-        <ul class="backoffice-menu">
-          <li>
-            <button
-              class="backoffice-menu-btn"
-              :class="{ active: activeSection === 'items' }"
-              @click="activeSection = 'items'"
-            >
-              Menu Items
-            </button>
-          </li>
-          <li>
-            <button
-              class="backoffice-menu-btn"
-              :class="{ active: activeSection === 'summary' }"
-              @click="activeSection = 'summary'"
-            >
-              Summary
-            </button>
-          </li>
-        </ul>
-      </aside>
+    <div class="app-main-wrap">
+      <header class="topbar">
+        <h1 class="topbar-title">Menu Management</h1>
+        <div class="topbar-user">
+          <span class="topbar-user-name">Admin User</span>
+          <span class="topbar-user-role">Manager</span>
+          <div class="topbar-avatar">AU</div>
+        </div>
+      </header>
 
-      <section class="backoffice-content">
+      <main class="backoffice-main">
+        <aside class="backoffice-sidebar">
+          <h2 class="sidebar-title">Back Office</h2>
+          <ul class="backoffice-menu">
+            <li>
+              <button
+                class="backoffice-menu-btn"
+                :class="{ active: activeSection === 'items' }"
+                @click="activeSection = 'items'"
+              >
+                Menu Items
+              </button>
+            </li>
+            <li>
+              <button
+                class="backoffice-menu-btn"
+                :class="{ active: activeSection === 'summary' }"
+                @click="activeSection = 'summary'"
+              >
+                Summary
+              </button>
+            </li>
+          </ul>
+        </aside>
+
+        <section class="backoffice-content">
         <section v-if="activeSection === 'items'" class="backoffice-panel">
           <div class="backoffice-panel-header">
             <h2 class="backoffice-title">All Menu Items</h2>
@@ -145,9 +198,10 @@
         </section>
       </section>
     </main>
+    </div>
 
     <!-- Edit modal -->
-    <div v-if="editingItem" class="modal-overlay" @click.self="closeEdit">
+    <div v-if="editingItem" class="modal-overlay">
       <div class="modal-card">
         <h3 class="modal-title">Edit Menu Item</h3>
         <form class="edit-form" @submit.prevent="submitEdit">
@@ -213,7 +267,7 @@
     </div>
 
     <!-- Remove confirm -->
-    <div v-if="removingItem" class="modal-overlay" @click.self="cancelRemove">
+    <div v-if="removingItem" class="modal-overlay">
       <div class="modal-card modal-confirm">
         <h3 class="modal-title">Remove item?</h3>
         <p class="modal-message">
@@ -233,11 +287,12 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 
 const activeSection = ref('items')
 
-const { data: items, pending, error, refresh } = await useFetch('/api/menu')
+const { data: menuData, pending, error, refresh } = await useFetch('/api/menu')
+const items = computed(() => Array.isArray(menuData.value) ? menuData.value : [])
 
 const formatDate = (value) => {
   if (!value) return ''

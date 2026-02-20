@@ -1,7 +1,83 @@
 <template>
   <div class="app">
+    <!-- Membership popup (shown before payment) -->
+    <div v-if="membershipPopup" class="modal-overlay">
+      <div class="modal-card membership-modal" @click.stop>
+        <h2 class="modal-title">Customer</h2>
+        <div class="membership-tabs">
+          <button
+            type="button"
+            class="membership-tab-btn"
+            :class="{ selected: membershipMode === 'new' }"
+            @click="membershipMode = 'new'"
+          >
+            Create membership
+          </button>
+          <button
+            type="button"
+            class="membership-tab-btn"
+            :class="{ selected: membershipMode === 'guest' }"
+            @click="membershipMode = 'guest'"
+          >
+            Guest
+          </button>
+        </div>
+
+        <div v-if="membershipMode === 'new'">
+          <div class="form-group">
+            <label class="form-label">Name</label>
+            <input
+              v-model="membershipNewCustomer.name"
+              type="text"
+              class="form-input"
+              placeholder="Full name"
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Email</label>
+            <input
+              v-model="membershipNewCustomer.email"
+              type="email"
+              class="form-input"
+              placeholder="email@example.com"
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Phone</label>
+            <input
+              v-model="membershipNewCustomer.phone"
+              type="tel"
+              class="form-input"
+              placeholder="Phone number"
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Membership tier</label>
+            <select v-model="membershipNewCustomer.tier" class="form-input form-select">
+              <option v-for="t in MEMBERSHIP_TIERS" :key="t.id" :value="t.id">
+                {{ t.name }}
+              </option>
+            </select>
+          </div>
+        </div>
+
+        <div v-else>
+          <p class="membership-help">
+            Checkout as guest without saving customer details.
+          </p>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" @click="closeMembershipPopup">Cancel</button>
+          <button type="button" class="btn-primary" @click="confirmMembershipAndContinue">
+            Continue to payment
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Payment method popup -->
-    <div v-if="paymentPopup === 'method'" class="modal-overlay" @click="closePaymentPopup">
+    <div v-if="paymentPopup === 'method'" class="modal-overlay">
       <div class="modal-card payment-method-modal" @click.stop>
         <h2 class="modal-title">Select Payment Method</h2>
         <div class="payment-method-btns">
@@ -19,7 +95,7 @@
     </div>
 
     <!-- Cash payment popup -->
-    <div v-if="paymentPopup === 'cash'" class="modal-overlay" @click="closePaymentPopup">
+    <div v-if="paymentPopup === 'cash'" class="modal-overlay">
       <div class="modal-card cash-payment-modal" @click.stop>
         <h2 class="modal-title">Cash Payment</h2>
         <div class="cash-total-row">
@@ -59,7 +135,7 @@
     </div>
 
     <!-- QR payment popup (dark theme like reference) -->
-    <div v-if="paymentPopup === 'qr'" class="modal-overlay qr-overlay" @click="closePaymentPopup">
+    <div v-if="paymentPopup === 'qr'" class="modal-overlay qr-overlay">
       <div class="qr-payment-card" @click.stop>
         <div class="qr-card-header">
           <span class="qr-logo">April Coffee</span>
@@ -81,7 +157,7 @@
       </div>
     </div>
 
-    <div v-if="receiptData" class="receipt-overlay" @click="receiptData = null">
+    <div v-if="receiptData" class="receipt-overlay">
       <div class="receipt-modal" @click.stop>
         <div class="receipt-content" id="receipt-print">
           <div class="receipt-header">
@@ -144,27 +220,207 @@
         </div>
       </div>
     </div>
-    <header class="header">
-      <h1 class="brand" role="button" tabindex="0" @click="activeTab = 'Menu'" @keydown.enter="activeTab = 'Menu'">
-        April Coffee and Bakery
-      </h1>
-      <nav class="nav">
-        <button
-          v-for="tab in ['Menu', 'Table', 'Report']"
-          :key="tab"
-          :class="['nav-btn', { active: activeTab === tab }]"
-          @click="activeTab = tab"
-        >
-          {{ tab }}
-        </button>
-        <NuxtLink to="/back-office" class="nav-btn nav-btn-highlight">
-          Back Office
-        </NuxtLink>
-      </nav>
-    </header>
 
-    <main :class="['main', { 'main-tables': activeTab === 'Table', 'main-report': activeTab === 'Report' }]">
-      <section v-if="activeTab === 'Report'" class="report-view">
+    <!-- Reservations modal -->
+    <div v-if="showReservationsModal" class="modal-overlay">
+      <div :class="['modal-card', { 'reservation-shake': reservationError }]" @click.stop>
+        <h2 class="modal-title">Add reservation</h2>
+        <div class="form-group">
+          <label class="form-label">Table</label>
+          <select v-model.number="newReservation.tableNum" class="form-input form-select" @change="reservationError = false">
+            <option :value="null">Select table</option>
+            <option v-for="n in TABLE_COUNT" :key="n" :value="n">Table {{ n }} ({{ getTableStatus(n).charAt(0).toUpperCase() + getTableStatus(n).slice(1) }})</option>
+          </select>
+          <p v-if="reservationError" class="reservation-error-text">Select available table</p>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Time</label>
+          <input v-model="newReservation.time" type="text" class="form-input" placeholder="e.g. 7:30 PM" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Name</label>
+          <input v-model="newReservation.name" type="text" class="form-input" placeholder="Party name" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Guests</label>
+          <input v-model.number="newReservation.guests" type="number" min="1" class="form-input" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" @click="showReservationsModal = false">Cancel</button>
+          <button type="button" class="btn-primary" @click="saveReservation">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RestoPOS-style layout: sidebar + main -->
+    <aside class="app-sidebar">
+      <div class="sidebar-logo">RestoPOS</div>
+      <nav class="sidebar-nav">
+        <div class="sidebar-section">
+          <span class="sidebar-section-title">MAIN</span>
+          <button type="button" :class="['sidebar-item', { active: activeTab === 'Orders' }]" @click="activeTab = 'Orders'">
+            <span class="sidebar-icon">🛒</span>
+            <span>Orders</span>
+          </button>
+          <button type="button" :class="['sidebar-item', { active: activeTab === 'Table' }]" @click="activeTab = 'Table'">
+            <span class="sidebar-icon">▢</span>
+            <span>Tables</span>
+          </button>
+        </div>
+        <div class="sidebar-section">
+          <span class="sidebar-section-title">MANAGEMENT</span>
+          <button type="button" :class="['sidebar-item', { active: activeTab === 'Inventory' }]" @click="activeTab = 'Inventory'">
+            <span class="sidebar-icon">📦</span>
+            <span>Inventory</span>
+          </button>
+          <button type="button" :class="['sidebar-item', { active: activeTab === 'Staff' }]" @click="activeTab = 'Staff'">
+            <span class="sidebar-icon">👥</span>
+            <span>Staff</span>
+          </button>
+          <button type="button" :class="['sidebar-item', { active: activeTab === 'Customer' }]" @click="activeTab = 'Customer'">
+            <span class="sidebar-icon">👤</span>
+            <span>Customers</span>
+          </button>
+          <NuxtLink to="/back-office" class="sidebar-item" active-class="active">
+            <span class="sidebar-icon">☰</span>
+            <span>Menu Management</span>
+          </NuxtLink>
+          <button type="button" :class="['sidebar-item', { active: activeTab === 'Payments' }]" @click="activeTab = 'Payments'">
+            <span class="sidebar-icon">💵</span>
+            <span>Payments</span>
+          </button>
+        </div>
+        <div class="sidebar-section">
+          <span class="sidebar-section-title">REPORTS</span>
+          <button type="button" :class="['sidebar-item', { active: activeTab === 'Dashboard' }]" @click="activeTab = 'Dashboard'">
+            <span class="sidebar-icon">📊</span>
+            <span>Dashboard</span>
+          </button>
+        </div>
+        <div class="sidebar-section">
+          <span class="sidebar-section-title">SETTINGS</span>
+          <button type="button" :class="['sidebar-item', { active: activeTab === 'Settings' }]" @click="activeTab = 'Settings'">
+            <span class="sidebar-icon">⚙</span>
+            <span>Settings</span>
+          </button>
+        </div>
+      </nav>
+    </aside>
+
+    <div class="app-main-wrap">
+      <header class="topbar">
+        <h1 class="topbar-title">{{ pageTitle }}</h1>
+        <div class="topbar-user">
+          <span class="topbar-user-name">Admin User</span>
+          <span class="topbar-user-role">Manager</span>
+          <div class="topbar-avatar">AU</div>
+        </div>
+      </header>
+
+      <main>
+        <!-- Dashboard -->
+        <section v-if="activeTab === 'Dashboard'" class="dashboard-view">
+
+          <!-- Overview cards: icon right, label top, value big -->
+          <div class="overview-cards">
+            <div class="overview-card">
+              <div class="overview-card-left">
+                <span class="overview-card-label">Total Earned</span>
+                <span class="overview-card-value">${{ todaySales.toFixed(2) }}</span>
+                <span class="overview-card-change up">↑ {{ salesChange }}% from yesterday</span>
+              </div>
+              <div class="overview-card-icon sales">💰</div>
+            </div>
+            <div class="overview-card">
+              <div class="overview-card-left">
+                <span class="overview-card-label">Total Orders</span>
+                <span class="overview-card-value">{{ todayOrderCount }}</span>
+                <span class="overview-card-change up">↑ {{ orderCountChange }}% from yesterday</span>
+              </div>
+              <div class="overview-card-icon orders">🛒</div>
+            </div>
+            <div class="overview-card">
+              <div class="overview-card-left">
+                <span class="overview-card-label">Active Tables</span>
+                <span class="overview-card-value">{{ activeTablesCount }}/{{ TABLE_COUNT }}</span>
+                <span class="overview-card-meta">{{ tableOccupancy }}% occupancy</span>
+              </div>
+              <div class="overview-card-icon tables">📋</div>
+            </div>
+            <div class="overview-card">
+              <div class="overview-card-left">
+                <span class="overview-card-label">Avg. Check</span>
+                <span class="overview-card-value">${{ avgCheck.toFixed(2) }}</span>
+                <span class="overview-card-change down">↓ {{ avgCheckChange }}% from yesterday</span>
+              </div>
+              <div class="overview-card-icon avg">📊</div>
+            </div>
+          </div>
+
+          <!-- Widgets: Sales History (wide) + Order Status (narrow) -->
+          <div class="dashboard-widgets">
+            <div class="widget widget-sales widget-sales-history">
+              <div class="widget-header">
+                <h3 class="widget-title">Sales History</h3>
+              </div>
+              <div class="sales-history-list">
+                <div
+                  v-for="(ord, idx) in completedOrderHistory.slice().reverse()"
+                  :key="idx"
+                  class="sales-history-item"
+                >
+                  <span class="sales-history-meta">{{ ord.date }} · {{ ord.orderType === 'takeOut' ? 'Take out' : ord.table ? `Table ${ord.table}` : '—' }}</span>
+                  <span class="sales-history-total">${{ (ord.total ?? 0).toFixed(2) }}</span>
+                </div>
+                <p v-if="completedOrderHistory.length === 0" class="sales-history-empty">No sales recorded yet</p>
+              </div>
+            </div>
+            <div class="widget widget-orders">
+              <div class="widget-header">
+                <h3 class="widget-title">Order Status</h3>
+              </div>
+              <div class="widget-chart-area">
+                <span class="widget-chart-placeholder-icon">🟠</span>
+                <span>Order distribution chart</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Top Selling Items: best sellers by quantity sold today -->
+          <div class="top-selling">
+            <div class="top-selling-header">
+              <h3 class="top-selling-title">Best Sellers Today</h3>
+              <button type="button" class="top-selling-link" @click="activeTab = 'Report'">View All →</button>
+            </div>
+            <div v-if="topSellingToday.length === 0" class="top-selling-empty-state">
+              <span>No sales data yet today</span>
+            </div>
+            <div v-else class="top-selling-grid">
+              <div v-for="(item, idx) in topSellingToday" :key="item.id || idx" class="top-selling-card">
+                <span class="top-selling-badge" :class="['rank' + (idx + 1)]">{{ idx + 1 }}</span>
+                <img
+                  v-if="item.imagePath && !imageErrors[item.id]"
+                  :src="getImageUrl(item.imagePath)"
+                  :alt="item.name"
+                  class="top-selling-img"
+                  @error="onImageError($event, { id: item.id })"
+                />
+                <div v-else class="top-selling-img top-selling-emoji">🍽</div>
+                <span class="top-selling-name">{{ item.name }}</span>
+                <span class="top-selling-orders">{{ item.qty }} orders</span>
+                <span class="top-selling-revenue">${{ (item.price * item.qty).toFixed(2) }}</span>
+              </div>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- Placeholder views (Inventory, Staff, Payments, Analytics, Settings) -->
+        <section v-else-if="isPlaceholderView" class="placeholder-view">
+          <p class="placeholder-message">{{ pageTitle }} — Coming soon</p>
+        </section>
+
+      <section v-else-if="activeTab === 'Report'" class="report-view">
         <h2 class="report-title">Report</h2>
         <div class="report-summary">
           <div class="report-card report-card-main">
@@ -189,167 +445,373 @@
           </div>
         </div>
       </section>
-      <section v-else-if="activeTab === 'Table'" class="tables-view">
-        <h2 class="tables-title">Tables</h2>
-        <div class="tables-grid">
-          <div v-for="tableNum in TABLE_COUNT" :key="tableNum" class="table-card">
-            <h3 class="table-card-title">Table {{ tableNum }}</h3>
-            <p v-if="tableOrders[tableNum].length === 0" class="table-empty">No orders</p>
-            <ul v-else class="table-order-list">
-              <li v-for="item in tableOrders[tableNum]" :key="`${tableNum}-${item.id}`" class="table-order-item">
-                <span>{{ item.name }} × {{ item.qty }}</span>
-                <span>${{ (item.price * item.qty).toFixed(2) }}</span>
-              </li>
-              <li class="table-order-total">
-                <span>Total</span>
-                <span>${{ (getTableTotal(tableNum) * (1 + TAX_RATE)).toFixed(2) }}</span>
-              </li>
-            </ul>
+      <section v-else-if="activeTab === 'Table'" class="tables-view table-management">
+        <div class="table-summary-cards">
+          <div class="table-summary-card occupied">
+            <span class="table-summary-label">Occupied</span>
+            <span class="table-summary-value">{{ tableStatusCounts.occupied }}</span>
+          </div>
+          <div class="table-summary-card available">
+            <span class="table-summary-label">Available</span>
+            <span class="table-summary-value">{{ tableStatusCounts.available }}</span>
+          </div>
+          <div class="table-summary-card reserved">
+            <span class="table-summary-label">Reserved</span>
+            <span class="table-summary-value">{{ tableStatusCounts.reserved }}</span>
+          </div>
+        </div>
+        <div class="table-legend">
+          <span class="table-legend-item"><span class="table-legend-dot available"></span> Available</span>
+          <span class="table-legend-item"><span class="table-legend-dot occupied"></span> Occupied</span>
+          <span class="table-legend-item"><span class="table-legend-dot reserved"></span> Reserved</span>
+        </div>
+        <div class="table-management-actions">
+          <button type="button" class="btn-primary" @click="showReservationsModal = true">Reservations</button>
+          <button type="button" class="btn-primary" @click="handleTableNewOrder()">New order</button>
+        </div>
+        <div class="tables-grid table-management-grid">
+          <div
+            v-for="tableNum in TABLE_COUNT"
+            :key="tableNum"
+            :class="['table-mgmt-card', 'status-' + getTableStatus(tableNum)]"
+          >
+            <div class="table-mgmt-header">
+              <h3 class="table-mgmt-title">Table {{ tableNum }}</h3>
+              <span class="table-mgmt-seats" aria-label="Seats">{{ getTableSeats(tableNum) }}</span>
+            </div>
+            <span :class="['table-mgmt-badge', 'status-' + getTableStatus(tableNum)]">
+              {{ getTableStatus(tableNum).charAt(0).toUpperCase() + getTableStatus(tableNum).slice(1) }}
+            </span>
+            <template v-if="getTableStatus(tableNum) === 'occupied'">
+              <ul class="table-mgmt-order-list">
+                <li v-for="(item, idx) in (tableOrders[tableNum] || [])" :key="tableNum + '-' + idx" class="table-mgmt-order-item">
+                  <span>{{ item.name }} × {{ item.qty }}</span>
+                  <span>${{ (item.price * item.qty).toFixed(2) }}</span>
+                </li>
+              </ul>
+              <div class="table-mgmt-detail table-mgmt-bill">Current Bill: ${{ (getTableTotal(tableNum) * (1 + TAX_RATE)).toFixed(2) }}</div>
+            </template>
+            <template v-else-if="getTableStatus(tableNum) === 'reserved'">
+              <div class="table-mgmt-detail">Time: {{ tableMeta[tableNum]?.reservedTime || '—' }}</div>
+              <div class="table-mgmt-detail">Name: {{ tableMeta[tableNum]?.reservedName || '—' }}</div>
+              <div class="table-mgmt-detail">Guests: {{ tableMeta[tableNum]?.guests ?? '—' }}</div>
+            </template>
           </div>
         </div>
       </section>
-      <template v-else>
-        <aside class="sidebar categories">
-          <h2 class="sidebar-title">Categories</h2>
-          <ul class="category-list">
-            <li v-for="cat in CATEGORIES" :key="cat">
-              <button
-                :class="['category-btn', { selected: selectedCategory === cat }]"
-                @click="selectedCategory = cat"
-              >
-                {{ cat }}
-              </button>
-            </li>
-          </ul>
-        </aside>
+      <section v-else-if="activeTab === 'Customer'" class="customer-view">
+        <h2 class="customer-view-title">Customer Management</h2>
 
-        <section class="products-section">
-          <h2 class="section-title">{{ selectedCategory }}s</h2>
-          <input
-            type="text"
-            placeholder="Search products..."
-            class="search-input"
-            v-model="searchQuery"
-          />
-          <div v-if="isLoading" class="loading-message">Loading menu items...</div>
-          <div v-else-if="filteredProducts.length === 0" class="empty-message">
-            No items found in this category.
-          </div>
-          <div v-else class="product-grid">
-            <div v-for="product in filteredProducts" :key="product.id" class="product-card">
-              <img
-                v-if="product && product.imagePath && !imageErrors[product.id]"
-                :src="getImageUrl(product.imagePath)"
-                :alt="product.name"
-                class="product-image"
-                @error="onImageError($event, product)"
-              />
-              <h3 class="product-name">{{ product.name }}</h3>
-              <p class="product-price">${{ product.price.toFixed(2) }}</p>
-              <button class="add-btn" @click="addToCart(product)">
-                Add
-              </button>
+        <div class="customer-grid">
+          <!-- Customer database -->
+          <div class="customer-card">
+            <h3 class="customer-card-title">Customer database</h3>
+            <div class="customer-card-actions">
+              <button type="button" class="btn-primary btn-sm" @click="showAddCustomer = true">Add customer</button>
+            </div>
+            <div class="customer-table-wrap">
+              <table class="customer-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Tier</th>
+                    <th>Points</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="c in customers" :key="c.id" class="customer-row">
+                    <td>{{ c.name }}</td>
+                    <td>{{ c.email }}</td>
+                    <td>{{ c.phone || '—' }}</td>
+                    <td><span :class="['tier-badge', c.tier]">{{ c.tier }}</span></td>
+                    <td>{{ c.points ?? 0 }}</td>
+                  </tr>
+                  <tr v-if="customers.length === 0">
+                    <td colspan="5" class="empty-cell">No customers yet</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
-        </section>
 
-        <aside class="sidebar cart">
-          <h2 class="sidebar-title">Order</h2>
-          <div class="cart-items">
-            <p v-if="cart.length === 0" class="empty-cart">No items yet</p>
-            <div v-for="item in cart" :key="item.id" class="cart-item">
-              <div class="cart-item-info">
-                <span class="cart-item-name">{{ item.name }}</span>
-                <span class="cart-item-price">${{ item.price.toFixed(2) }}</span>
+          <!-- Loyalty program -->
+          <div class="customer-card">
+            <h3 class="customer-card-title">Loyalty program</h3>
+            <p class="customer-card-desc">1 point per $1 spent. Points can be redeemed for discounts.</p>
+            <div class="loyalty-summary">
+              <span class="loyalty-label">Total points across all customers</span>
+              <span class="loyalty-value">{{ totalLoyaltyPoints }}</span>
+            </div>
+          </div>
+
+          <!-- Order history -->
+          <div class="customer-card customer-card-wide">
+            <h3 class="customer-card-title">Customer order history</h3>
+            <div class="order-history-list">
+              <div v-for="(ord, idx) in completedOrderHistory.slice().reverse()" :key="idx" class="order-history-item">
+                <span class="order-history-meta">{{ ord.date }} · {{ ord.orderType === 'takeOut' ? 'Take out' : `Table ${ord.table}` }}</span>
+                <span class="order-history-total">${{ ord.total?.toFixed(2) ?? '0.00' }}</span>
               </div>
-              <div class="cart-item-controls">
-                <button
-                  class="qty-btn"
-                  @click="updateQuantity(item.id, -1)"
-                  aria-label="Decrease"
-                >
-                  −
-                </button>
-                <span class="qty-value">{{ item.qty }}</span>
-                <button
-                  class="qty-btn"
-                  @click="updateQuantity(item.id, 1)"
-                  aria-label="Increase"
-                >
-                  +
-                </button>
-                <button
-                  class="remove-btn"
-                  @click="removeFromCart(item.id)"
-                  aria-label="Remove"
-                >
-                  ✕
-                </button>
+              <p v-if="completedOrderHistory.length === 0" class="empty-cell">No orders recorded yet</p>
+            </div>
+          </div>
+
+          <!-- Discounts and promotions -->
+          <div class="customer-card">
+            <h3 class="customer-card-title">Discounts and promotions</h3>
+            <div class="customer-card-actions">
+              <button type="button" class="btn-primary btn-sm" @click="showAddPromo = true">Add promotion</button>
+            </div>
+            <ul class="promo-list">
+              <li v-for="p in promotions" :key="p.id" class="promo-item">
+                <span class="promo-name">{{ p.name }}</span>
+                <span class="promo-value">{{ p.type === 'percent' ? p.value + '% off' : '$' + p.value + ' off' }}</span>
+                <span v-if="p.validUntil" class="promo-until">Until {{ p.validUntil }}</span>
+              </li>
+              <li v-if="promotions.length === 0" class="empty-cell">No promotions</li>
+            </ul>
+          </div>
+
+          <!-- Membership tiers -->
+          <div class="customer-card">
+            <h3 class="customer-card-title">Membership tiers</h3>
+            <div class="tiers-list">
+              <div v-for="tier in MEMBERSHIP_TIERS" :key="tier.id" :class="['tier-card', tier.id]">
+                <span class="tier-name">{{ tier.name }}</span>
+                <span class="tier-desc">{{ tier.description }}</span>
+                <span class="tier-benefit">{{ tier.benefit }}</span>
               </div>
             </div>
           </div>
-          <div class="order-type-switch">
-            <span class="table-selector-label">Order type</span>
-            <div class="switch-row">
+        </div>
+
+        <!-- Add customer modal -->
+        <div v-if="showAddCustomer" class="modal-overlay">
+          <div class="modal-card" @click.stop>
+            <h2 class="modal-title">Add customer</h2>
+            <div class="form-group">
+              <label class="form-label">Name</label>
+              <input v-model="newCustomer.name" type="text" class="form-input" placeholder="Full name" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Email</label>
+              <input v-model="newCustomer.email" type="email" class="form-input" placeholder="email@example.com" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Phone</label>
+              <input v-model="newCustomer.phone" type="tel" class="form-input" placeholder="Phone number" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Membership tier</label>
+              <select v-model="newCustomer.tier" class="form-input form-select">
+                <option v-for="t in MEMBERSHIP_TIERS" :key="t.id" :value="t.id">{{ t.name }}</option>
+              </select>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" @click="showAddCustomer = false">Cancel</button>
+              <button type="button" class="btn-primary" @click="addCustomer">Save</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Add promotion modal -->
+        <div v-if="showAddPromo" class="modal-overlay">
+          <div class="modal-card" @click.stop>
+            <h2 class="modal-title">Add promotion</h2>
+            <div class="form-group">
+              <label class="form-label">Name</label>
+              <input v-model="newPromo.name" type="text" class="form-input" placeholder="e.g. Summer 10% off" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Type</label>
+              <select v-model="newPromo.type" class="form-input form-select">
+                <option value="percent">Percentage off</option>
+                <option value="fixed">Fixed amount off</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">{{ newPromo.type === 'percent' ? 'Percent (%)' : 'Amount ($)' }}</label>
+              <input v-model.number="newPromo.value" type="number" step="0.01" min="0" class="form-input" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Valid until (optional)</label>
+              <input v-model="newPromo.validUntil" type="text" class="form-input" placeholder="e.g. 2025-12-31" />
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" @click="showAddPromo = false">Cancel</button>
+              <button type="button" class="btn-primary" @click="addPromotion">Save</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section v-else-if="activeTab === 'Orders'" class="orders-view">
+        <div class="orders-left">
+          <div class="orders-search-row">
+            <input
+              type="text"
+              placeholder="Search menu items..."
+              class="orders-search-input"
+              v-model="searchQuery"
+            />
+          </div>
+          <div class="orders-chips-row">
+            <button
+              v-for="chip in ['All Items', ...CATEGORIES]"
+              :key="chip"
+              type="button"
+              :class="['orders-chip', { active: (!selectedCategory && chip === 'All Items') || selectedCategory === chip }]"
+              @click="setOrdersCategory(chip)"
+            >
+              {{ chip }}
+            </button>
+          </div>
+          <div class="orders-products">
+            <div v-if="isLoading" class="loading-message">Loading menu items...</div>
+            <div v-else-if="filteredProducts.length === 0" class="empty-message">
+              No items found.
+            </div>
+            <div v-else class="orders-products-grid">
               <button
+                v-for="product in filteredProducts"
+                :key="product.id"
                 type="button"
-                :class="['switch-btn', { selected: orderType === 'dineIn' }]"
-                @click="orderType = 'dineIn'"
+                class="orders-product-card"
+                @click="addToCart(product)"
               >
-                Dine in
-              </button>
-              <button
-                type="button"
-                :class="['switch-btn', { selected: orderType === 'takeOut' }]"
-                @click="orderType = 'takeOut'"
-              >
-                Take out
+                <div class="orders-product-image-wrap">
+                  <img
+                    v-if="product && product.imagePath && !imageErrors[product.id]"
+                    :src="getImageUrl(product.imagePath)"
+                    :alt="product.name"
+                    class="orders-product-image"
+                    @error="onImageError($event, product)"
+                  />
+                  <div v-else class="orders-product-placeholder">🍕</div>
+                </div>
+                <span class="orders-product-name">{{ product.name }}</span>
+                <span class="orders-product-price">${{ product.price.toFixed(2) }}</span>
               </button>
             </div>
           </div>
-          <div v-show="orderType === 'dineIn'" class="table-selector">
-            <span class="table-selector-label">Table</span>
-            <div class="table-btns">
+        </div>
+
+        <aside class="orders-cart">
+          <div class="orders-cart-header">
+            <div>
+              <div class="orders-cart-title">
+                <span v-if="orderType === 'dineIn' && selectedTable">Table {{ selectedTable }}</span>
+                <span v-else-if="orderType === 'dineIn'">Dine in · Select table</span>
+                <span v-else>Take out order</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="orders-cart-body">
+            <div class="orders-cart-items">
+              <p v-if="cart.length === 0" class="empty-cart">No items yet</p>
+              <div v-for="item in cart" :key="item.id" class="orders-cart-item">
+                <span class="orders-item-qty">{{ item.qty }}</span>
+                <div class="orders-item-main">
+                  <span class="orders-item-name">{{ item.name }}</span>
+                  <span class="orders-item-note">No notes</span>
+                </div>
+                <span class="orders-item-price">${{ (item.price * item.qty).toFixed(2) }}</span>
+                <button type="button" class="orders-item-remove" @click="removeFromCart(item.id)">
+                  Remove
+                </button>
+              </div>
+            </div>
+
+            <div class="orders-cart-extra">
+              <div class="order-type-switch">
+                <span class="table-selector-label">Order type</span>
+                <div class="switch-row">
+                  <button
+                    type="button"
+                    :class="['switch-btn', { selected: orderType === 'dineIn' }]"
+                    @click="orderType = 'dineIn'"
+                  >
+                    Dine in
+                  </button>
+                  <button
+                    type="button"
+                    :class="['switch-btn', { selected: orderType === 'takeOut' }]"
+                    @click="orderType = 'takeOut'"
+                  >
+                    Take out
+                  </button>
+                </div>
+              </div>
+              <div v-show="orderType === 'dineIn'" class="table-selector">
+                <span class="table-selector-label">Table</span>
+                <div class="table-btns">
+                  <button
+                    v-for="n in TABLE_COUNT"
+                    :key="n"
+                    type="button"
+                    :class="['table-btn', { selected: selectedTable === n }]"
+                    @click="selectedTable = n"
+                  >
+                    {{ n }}
+                  </button>
+                </div>
+              </div>
+              <div class="customer-selector">
+                <span class="table-selector-label">Customer</span>
+                <select v-model="orderCartCustomerId" class="form-input form-select orders-customer-select">
+                  <option :value="null">Guest</option>
+                  <option v-for="c in customers" :key="c.id" :value="c.id">
+                    {{ c.name }} ({{ MEMBERSHIP_TIERS.find(t => t.id === c.tier)?.name ?? c.tier }})
+                  </option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="orders-cart-footer">
+            <div class="cart-totals">
+              <div v-if="orderCartDiscountPercent > 0" class="totals-row totals-discount">
+                <span>Discount ({{ orderCartDiscountPercent }}%)</span>
+                <span>-${{ discountAmount.toFixed(2) }}</span>
+              </div>
+              <div class="totals-row">
+                <span>Subtotal</span>
+                <span>${{ subtotal.toFixed(2) }}</span>
+              </div>
+              <div class="totals-row">
+                <span>Tax (10%)</span>
+                <span>${{ tax.toFixed(2) }}</span>
+              </div>
+              <div class="totals-row total">
+                <span>Total</span>
+                <span>${{ total.toFixed(2) }}</span>
+              </div>
+            </div>
+            <div class="orders-cart-actions">
+              <button type="button" class="btn-secondary orders-btn-hold">
+                Hold
+              </button>
               <button
-                v-for="n in TABLE_COUNT"
-                :key="n"
                 type="button"
-                :class="['table-btn', { selected: selectedTable === n }]"
-                @click="selectedTable = n"
+                class="btn-primary orders-btn-charge"
+                @click="handleCheckout"
+                :disabled="cart.length === 0 || (orderType === 'dineIn' && !selectedTable)"
               >
-                {{ n }}
+                Charge ${{ total.toFixed(2) }}
               </button>
             </div>
           </div>
-          <div class="cart-totals">
-            <div class="totals-row">
-              <span>Subtotal</span>
-              <span>${{ subtotal.toFixed(2) }}</span>
-            </div>
-            <div class="totals-row">
-              <span>Tax (10%)</span>
-              <span>${{ tax.toFixed(2) }}</span>
-            </div>
-            <div class="totals-row total">
-              <span>Total</span>
-              <span>${{ total.toFixed(2) }}</span>
-            </div>
-          </div>
-          <button
-            class="checkout-btn"
-            @click="handleCheckout"
-            :disabled="cart.length === 0 || (orderType === 'dineIn' && !selectedTable)"
-          >
-            {{ orderType === 'takeOut' ? 'Checkout (Take out)' : `Checkout to Table ${selectedTable || '…'}` }}
-          </button>
         </aside>
-      </template>
+      </section>
     </main>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import QRCode from 'qrcode'
 
 const TAX_RATE = 0.1
@@ -357,12 +819,34 @@ const TABLE_COUNT = 15
 
 const PRODUCTS = ref([])
 const CATEGORIES = ref([])
-const activeTab = ref('Menu')
+const activeTab = ref('Dashboard')
+
+// Persist tab so returning from Menu Management (separate route) restores it
+const POS_STATE_KEY = 'restopos-state'
+function loadPosState() {
+  if (import.meta.client) {
+    try {
+      const s = sessionStorage.getItem(POS_STATE_KEY)
+      if (s) {
+        const data = JSON.parse(s)
+        if (data.activeTab) activeTab.value = data.activeTab
+      }
+    } catch (_) {}
+  }
+}
+function savePosState() {
+  if (import.meta.client) {
+    try {
+      sessionStorage.setItem(POS_STATE_KEY, JSON.stringify({ activeTab: activeTab.value }))
+    } catch (_) {}
+  }
+}
 const selectedCategory = ref('')
 const cart = ref([])
 const searchQuery = ref('')
 const orderType = ref('dineIn') // 'dineIn' | 'takeOut'
 const selectedTable = ref(null)
+const orderCartCustomerId = ref(null) // Customer selected for current order (membership discount)
 const receiptData = ref(null)
 const isLoading = ref(true)
 
@@ -372,12 +856,225 @@ const pendingOrder = ref(null)
 const cashReceived = ref(0)
 const qrDataUrl = ref('')
 
+// Membership / customer selection before payment
+const membershipPopup = ref(false)
+const membershipMode = ref('guest') // 'new' | 'guest'
+const membershipNewCustomer = ref({
+  name: '',
+  email: '',
+  phone: '',
+  tier: 'bronze',
+})
+
 const tableOrders = ref(
   Object.fromEntries(Array.from({ length: TABLE_COUNT }, (_, i) => [i + 1, []]))
 )
 
+// Table management: optional status override (reserved). Occupied = has orders.
+const tableMeta = ref({
+  4: { status: 'reserved', reservedTime: '7:30 PM', reservedName: 'Johnson Party', guests: 4, seats: 4 },
+  10: { status: 'reserved', reservedTime: '8:00 PM', reservedName: 'Smith Family', guests: 6, seats: 6 },
+})
+const showReservationsModal = ref(false)
+const reservationError = ref(false)
+const newReservation = ref({ tableNum: null, time: '', name: '', guests: 4 })
+const tableServers = ref({
+  1: 'Sarah M.',
+  3: 'Mike R.',
+  9: 'Tom K.',
+})
+const getTableSeats = (n) => [2, 4, 6, 4, 2, 4, 8, 2, 4, 6, 4, 2, 4, 6, 2][(n - 1) % 15] || 4
+const getTableStatus = (tableNum) => {
+  const hasOrders = (tableOrders.value[tableNum] || []).length > 0
+  if (hasOrders) return 'occupied'
+  const meta = tableMeta.value[tableNum]
+  const status = meta?.status || 'available'
+  return status === 'cleaning' ? 'available' : status
+}
+const tableStatusCounts = computed(() => {
+  let occupied = 0, available = 0, reserved = 0
+  for (let n = 1; n <= TABLE_COUNT; n++) {
+    const s = getTableStatus(n)
+    if (s === 'occupied') occupied++
+    else if (s === 'available') available++
+    else reserved++
+  }
+  return { occupied, available, reserved }
+})
+const handleTableNewOrder = () => {
+  activeTab.value = 'Orders'
+}
+const saveReservation = () => {
+  const t = newReservation.value.tableNum
+  if (!t || getTableStatus(t) !== 'available') {
+    reservationError.value = true
+    return
+  }
+  reservationError.value = false
+  const time = (newReservation.value.time || '').trim()
+  const name = (newReservation.value.name || '').trim()
+  const guests = Math.max(1, Number(newReservation.value.guests) || 4)
+  if (!time || !name) return
+  tableMeta.value = { ...tableMeta.value, [t]: { status: 'reserved', reservedTime: time, reservedName: name, guests, seats: guests } }
+  newReservation.value = { tableNum: null, time: '', name: '', guests: 4 }
+  showReservationsModal.value = false
+}
+const tableOccupiedSince = ref({ 1: Date.now() - 45 * 60 * 1000, 3: Date.now() - 75 * 60 * 1000, 9: Date.now() - 52 * 60 * 1000 })
+const formatElapsed = (tableNum) => {
+  const start = tableOccupiedSince.value[tableNum]
+  if (!start) return '—'
+  const mins = Math.floor((Date.now() - start) / 60000)
+  if (mins >= 60) return `${Math.floor(mins / 60)}h ${mins % 60}m`
+  return `${mins} mins`
+}
+
+// Customer Management
+const MEMBERSHIP_TIERS = [
+  { id: 'bronze', name: 'Bronze', description: 'Starter tier', benefit: '5% off selected items', discountPercent: 5 },
+  { id: 'silver', name: 'Silver', description: 'Regular customers', benefit: '10% off + free drink on birthday', discountPercent: 10 },
+  { id: 'gold', name: 'Gold', description: 'VIP', benefit: '15% off + priority seating + birthday reward', discountPercent: 15 },
+]
+const getTierDiscountPercent = (tierId) => MEMBERSHIP_TIERS.find((t) => t.id === tierId)?.discountPercent ?? 0
+const customers = ref([])
+const completedOrderHistory = ref([])
+const promotions = ref([])
+const showAddCustomer = ref(false)
+const showAddPromo = ref(false)
+const newCustomer = ref({ name: '', email: '', phone: '', tier: 'bronze', points: 0 })
+const newPromo = ref({ name: '', type: 'percent', value: 10, validUntil: '' })
+
+const totalLoyaltyPoints = computed(() =>
+  customers.value.reduce((sum, c) => sum + (c.points ?? 0), 0)
+)
+
+// Dashboard & layout
+const salesPeriod = ref('week')
+const PAGE_TITLES = {
+  Dashboard: 'Dashboard',
+  Orders: 'Orders',
+  Table: 'Table Management',
+  Customer: 'Customers',
+  Report: 'Sales Reports',
+  Analytics: 'Analytics',
+  Inventory: 'Inventory',
+  Staff: 'Staff',
+  Payments: 'Payments',
+  Settings: 'Settings',
+}
+const isPlaceholderView = computed(() =>
+  ['Inventory', 'Staff', 'Payments', 'Analytics', 'Settings'].includes(activeTab.value)
+)
+const pageTitle = computed(() => PAGE_TITLES[activeTab.value] || activeTab.value)
+
+const parseOrderDate = (o) => {
+  if (o.orderDateISO) return new Date(o.orderDateISO)
+  const d = new Date(o.date)
+  if (!isNaN(d.getTime())) return d
+  const m = (o.date || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/)
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1])
+  return null
+}
+const todayOrders = computed(() => {
+  const today = new Date().toDateString()
+  return completedOrderHistory.value.filter((o) => {
+    const d = parseOrderDate(o)
+    return d && d.toDateString() === today
+  })
+})
+const todaySales = computed(() =>
+  todayOrders.value.reduce((sum, o) => sum + (o.total ?? 0), 0)
+)
+const todayOrderCount = computed(() => todayOrders.value.length)
+const yesterdayOrders = computed(() => {
+  const d = new Date()
+  d.setDate(d.getDate() - 1)
+  const yesterday = d.toDateString()
+  return completedOrderHistory.value.filter((o) => {
+    const ordDate = parseOrderDate(o)
+    return ordDate && ordDate.toDateString() === yesterday
+  })
+})
+const yesterdaySales = computed(() =>
+  yesterdayOrders.value.reduce((sum, o) => sum + (o.total ?? 0), 0)
+)
+const salesChange = computed(() => {
+  if (yesterdaySales.value === 0) return todaySales.value > 0 ? 100 : 0
+  return (((todaySales.value - yesterdaySales.value) / yesterdaySales.value) * 100).toFixed(1)
+})
+const orderCountChange = computed(() => {
+  if (yesterdayOrders.value.length === 0) return todayOrderCount.value > 0 ? 100 : 0
+  return (((todayOrderCount.value - yesterdayOrders.value.length) / yesterdayOrders.value.length) * 100).toFixed(1)
+})
+const activeTablesCount = computed(() => {
+  return Object.keys(tableOrders.value)
+    .filter((k) => k !== 'takeOut' && Number.isInteger(Number(k)))
+    .filter((k) => (tableOrders.value[k] || []).length > 0).length
+})
+const tableOccupancy = computed(() =>
+  TABLE_COUNT ? Math.round((activeTablesCount.value / TABLE_COUNT) * 100) : 0
+)
+const avgCheck = computed(() =>
+  todayOrderCount.value > 0 ? todaySales.value / todayOrderCount.value : 0
+)
+const avgCheckChange = computed(() => {
+  if (yesterdayOrders.value.length === 0) return 0
+  const yesterdayAvg = yesterdaySales.value / yesterdayOrders.value.length
+  if (yesterdayAvg === 0) return 0
+  return (((avgCheck.value - yesterdayAvg) / yesterdayAvg) * 100).toFixed(1)
+})
+const topSellingToday = computed(() => {
+  const count = {}
+  for (const order of todayOrders.value) {
+    for (const item of order.items || []) {
+      const id = item.id
+      if (!count[id]) count[id] = { ...item, qty: 0 }
+      count[id].qty += item.qty || 0
+    }
+  }
+  return Object.values(count)
+    .sort((a, b) => (b.qty || 0) - (a.qty || 0))
+    .slice(0, 8)
+})
+
+const addCustomer = () => {
+  const name = (newCustomer.value.name || '').trim()
+  const email = (newCustomer.value.email || '').trim()
+  if (!name || !email) return
+  customers.value.push({
+    id: Date.now(),
+    name,
+    email,
+    phone: (newCustomer.value.phone || '').trim() || null,
+    tier: newCustomer.value.tier || 'bronze',
+    points: 0,
+  })
+  newCustomer.value = { name: '', email: '', phone: '', tier: 'bronze', points: 0 }
+  showAddCustomer.value = false
+}
+
+const addPromotion = () => {
+  const name = (newPromo.value.name || '').trim()
+  if (!name) return
+  promotions.value.push({
+    id: Date.now(),
+    name,
+    type: newPromo.value.type || 'percent',
+    value: newPromo.value.value ?? 10,
+    validUntil: (newPromo.value.validUntil || '').trim() || null,
+  })
+  newPromo.value = { name: '', type: 'percent', value: 10, validUntil: '' }
+  showAddPromo.value = false
+}
+
 // Load menu items from API
 onMounted(async () => {
+  const route = useRoute()
+  const tabFromUrl = route?.query?.tab
+  if (tabFromUrl && ['Dashboard', 'Orders', 'Table', 'Inventory', 'Staff', 'Customer', 'Payments', 'Report', 'Analytics', 'Settings'].includes(tabFromUrl)) {
+    activeTab.value = tabFromUrl
+  } else {
+    loadPosState()
+  }
   try {
     const items = await $fetch('/api/menu')
     PRODUCTS.value = items
@@ -400,13 +1097,24 @@ onMounted(async () => {
   }
 })
 
+watch(activeTab, savePosState)
+onBeforeUnmount(savePosState)
+
 const filteredProducts = computed(() => {
   return PRODUCTS.value.filter(
     (p) =>
-      p.category === selectedCategory.value &&
+      (!selectedCategory.value || p.category === selectedCategory.value) &&
       p.name.toLowerCase().includes(searchQuery.value.toLowerCase())
   )
 })
+
+const setOrdersCategory = (chip) => {
+  if (chip === 'All Items') {
+    selectedCategory.value = ''
+  } else {
+    selectedCategory.value = chip
+  }
+}
 
 const addToCart = (product) => {
   const existing = cart.value.find((item) => item.id === product.id)
@@ -431,8 +1139,22 @@ const removeFromCart = (id) => {
   cart.value = cart.value.filter((item) => item.id !== id)
 }
 
-const subtotal = computed(() => {
+const rawSubtotal = computed(() => {
   return cart.value.reduce((sum, item) => sum + item.price * item.qty, 0)
+})
+
+const orderCartDiscountPercent = computed(() => {
+  if (!orderCartCustomerId.value) return 0
+  const customer = customers.value.find((c) => c.id === orderCartCustomerId.value)
+  return customer?.tier ? getTierDiscountPercent(customer.tier) : 0
+})
+
+const discountAmount = computed(() => {
+  return rawSubtotal.value * (orderCartDiscountPercent.value / 100)
+})
+
+const subtotal = computed(() => {
+  return Math.max(0, rawSubtotal.value - discountAmount.value)
 })
 
 const tax = computed(() => {
@@ -448,18 +1170,92 @@ const handleCheckout = () => {
     alert('Please select a table first.')
     return
   }
-  const sub = cart.value.reduce((s, i) => s + i.price * i.qty, 0)
-  const tx = sub * TAX_RATE
-  const tot = sub + tx
   pendingOrder.value = {
     items: cart.value.map((i) => ({ ...i })),
-    subtotal: sub,
-    tax: tx,
-    total: tot,
+    subtotal: subtotal.value,
+    tax: tax.value,
+    total: total.value,
     orderType: orderType.value,
     table: orderType.value === 'dineIn' ? selectedTable.value : null,
     date: new Date().toLocaleString(),
   }
+  membershipMode.value = 'new'
+  membershipNewCustomer.value = {
+    name: '',
+    email: '',
+    phone: '',
+    tier: 'bronze',
+  }
+  membershipPopup.value = true
+}
+
+const closeMembershipPopup = () => {
+  membershipPopup.value = false
+  membershipMode.value = 'guest'
+  membershipNewCustomer.value = {
+    name: '',
+    email: '',
+    phone: '',
+    tier: 'bronze',
+  }
+  pendingOrder.value = null
+}
+
+const confirmMembershipAndContinue = () => {
+  if (!pendingOrder.value) return
+
+  let attached = {}
+  if (membershipMode.value === 'new') {
+    const name = (membershipNewCustomer.value.name || '').trim()
+    const email = (membershipNewCustomer.value.email || '').trim()
+    if (!name || !email) return
+    const tier = membershipNewCustomer.value.tier || 'bronze'
+    const newId = Date.now()
+    const created = {
+      id: newId,
+      name,
+      email,
+      phone: (membershipNewCustomer.value.phone || '').trim() || null,
+      tier,
+      points: 0,
+    }
+    customers.value.push(created)
+    attached = {
+      customerId: created.id,
+      customerName: created.name,
+      membershipTier: created.tier,
+    }
+    membershipNewCustomer.value = {
+      name: '',
+      email: '',
+      phone: '',
+      tier: 'bronze',
+    }
+  } else {
+    // Guest checkout
+    attached = {
+      customerId: null,
+      customerName: 'Guest',
+      membershipTier: null,
+    }
+  }
+
+  const tier = attached.membershipTier
+  const discountPct = tier ? getTierDiscountPercent(tier) : 0
+  const rawSub = pendingOrder.value.items.reduce((s, i) => s + i.price * i.qty, 0)
+  const discSub = Math.max(0, rawSub * (1 - discountPct / 100))
+  const tx = discSub * TAX_RATE
+  const tot = discSub + tx
+
+  pendingOrder.value = {
+    ...pendingOrder.value,
+    ...attached,
+    subtotal: discSub,
+    tax: tx,
+    total: tot,
+  }
+
+  membershipPopup.value = false
   paymentPopup.value = 'method'
 }
 
@@ -513,13 +1309,22 @@ const finalizeOrder = (paymentInfo = {}) => {
     }
   }
   tableOrders.value[targetKey] = merged
+  const tableNum = data.orderType === 'dineIn' ? data.table : null
+  if (tableNum && !tableOccupiedSince.value[tableNum]) {
+    tableOccupiedSince.value[tableNum] = Date.now()
+  }
   receiptData.value = { ...data, ...paymentInfo }
+  completedOrderHistory.value.push({ ...data, ...paymentInfo, orderDateISO: new Date().toISOString() })
   closePaymentPopup()
   cart.value = []
   selectedTable.value = null
 }
 
 // Generate QR code when QR popup opens
+watch(showReservationsModal, (open) => {
+  if (open) reservationError.value = false
+})
+
 watch(
   () => paymentPopup.value === 'qr',
   async (isQr) => {
