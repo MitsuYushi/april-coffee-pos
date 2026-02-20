@@ -93,9 +93,9 @@
         <section v-if="activeSection === 'items'" class="backoffice-panel">
           <div class="backoffice-panel-header">
             <h2 class="backoffice-title">All Menu Items</h2>
-            <NuxtLink to="/add-menu" class="btn-primary">
+            <button type="button" class="btn-primary" @click="showAddModal = true">
               + Add Menu
-            </NuxtLink>
+            </button>
           </div>
 
           <div v-if="pending" class="loading-message">
@@ -200,6 +200,83 @@
     </main>
     </div>
 
+    <!-- Add Menu modal -->
+    <div v-if="showAddModal" class="modal-overlay" @click.self="closeAddModal">
+      <div class="modal-card">
+        <h3 class="modal-title">Add Menu Item</h3>
+        <p class="add-menu-subtitle">Create a new item for your cafe menu.</p>
+        <form class="add-menu-form" @submit.prevent="submitAdd">
+          <div class="form-group">
+            <label class="form-label" for="add-name">Name</label>
+            <input
+              id="add-name"
+              v-model="addForm.name"
+              type="text"
+              class="form-input"
+              placeholder="e.g. Iced Latte"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="add-price">Price</label>
+            <input
+              id="add-price"
+              v-model.number="addForm.price"
+              type="number"
+              min="0"
+              step="0.01"
+              class="form-input"
+              placeholder="e.g. 4.50"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="add-image">Picture</label>
+            <input
+              :key="'add-image-' + showAddModal"
+              id="add-image"
+              type="file"
+              accept="image/*"
+              class="form-file"
+              @change="onAddImageChange"
+            />
+            <p class="form-hint">Optional. JPG or PNG is recommended.</p>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="add-category">Category</label>
+            <div class="add-menu-categories-row">
+              <select
+                id="add-category"
+                v-model="addForm.selectedCategory"
+                class="form-select"
+                @change="onAddCategoryChange"
+              >
+                <option v-for="cat in addForm.availableCategories" :key="cat" :value="cat">
+                  {{ cat }}
+                </option>
+                <option value="__new">+ Add new category…</option>
+              </select>
+              <input
+                v-if="addForm.useCustomCategory"
+                v-model="addForm.customCategory"
+                type="text"
+                class="form-input"
+                placeholder="New category name"
+              />
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" @click="closeAddModal">
+              Cancel
+            </button>
+            <button type="submit" class="btn-primary" :disabled="!canAddSubmit || isAddSubmitting">
+              {{ isAddSubmitting ? 'Saving...' : 'Save Menu' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <!-- Edit modal -->
     <div v-if="editingItem" class="modal-overlay">
       <div class="modal-card">
@@ -290,6 +367,76 @@
 import { ref, reactive, computed } from 'vue'
 
 const activeSection = ref('items')
+
+// Add Menu modal
+const showAddModal = ref(false)
+const addForm = reactive({
+  name: '',
+  price: null,
+  imageFile: null,
+  availableCategories: ['Drink', 'Bakery', 'Food'],
+  selectedCategory: 'Drink',
+  useCustomCategory: false,
+  customCategory: '',
+})
+const isAddSubmitting = ref(false)
+
+const canAddSubmit = computed(() => {
+  if (!addForm.name || addForm.price == null || addForm.price < 0) return false
+  if (addForm.useCustomCategory) return !!addForm.customCategory.trim()
+  return !!addForm.selectedCategory && addForm.selectedCategory !== '__new'
+})
+
+function closeAddModal() {
+  showAddModal.value = false
+  addForm.name = ''
+  addForm.price = null
+  addForm.imageFile = null
+  addForm.selectedCategory = addForm.availableCategories[0]
+  addForm.useCustomCategory = false
+  addForm.customCategory = ''
+}
+
+function onAddImageChange(event) {
+  const [file] = event.target.files || []
+  addForm.imageFile = file || null
+}
+
+function onAddCategoryChange() {
+  if (addForm.selectedCategory === '__new') {
+    addForm.useCustomCategory = true
+    addForm.customCategory = ''
+  } else {
+    addForm.useCustomCategory = false
+  }
+}
+
+async function submitAdd() {
+  const finalCategory = addForm.useCustomCategory
+    ? addForm.customCategory.trim()
+    : addForm.selectedCategory
+  if (!finalCategory) return
+
+  isAddSubmitting.value = true
+  try {
+    const formData = new FormData()
+    formData.append('name', addForm.name.trim())
+    formData.append('price', addForm.price.toString())
+    formData.append('category', finalCategory)
+    if (addForm.imageFile) formData.append('image', addForm.imageFile)
+
+    const response = await $fetch('/api/menu', { method: 'POST', body: formData })
+    if (response && response.success) {
+      closeAddModal()
+      await refresh()
+    }
+  } catch (e) {
+    const msg = e.data?.statusMessage || e.message || 'Failed to create menu item. Please try again.'
+    alert(msg)
+  } finally {
+    isAddSubmitting.value = false
+  }
+}
 
 const { data: menuData, pending, error, refresh } = await useFetch('/api/menu')
 const items = computed(() => Array.isArray(menuData.value) ? menuData.value : [])

@@ -6,6 +6,15 @@
         <h2 class="modal-title">Customer</h2>
         <div class="membership-tabs">
           <button
+            v-if="selectedCustomerForCheckout"
+            type="button"
+            class="membership-tab-btn"
+            :class="{ selected: membershipMode === 'selected' }"
+            @click="membershipMode = 'selected'"
+          >
+            Use {{ selectedCustomerForCheckout.name }}
+          </button>
+          <button
             type="button"
             class="membership-tab-btn"
             :class="{ selected: membershipMode === 'new' }"
@@ -23,7 +32,12 @@
           </button>
         </div>
 
-        <div v-if="membershipMode === 'new'">
+        <div v-if="membershipMode === 'selected' && selectedCustomerForCheckout">
+          <p class="membership-help">
+            Use {{ selectedCustomerForCheckout.name }} ({{ MEMBERSHIP_TIERS.find(t => t.id === selectedCustomerForCheckout.tier)?.name ?? selectedCustomerForCheckout.tier }}) for this order. They will earn loyalty points.
+          </p>
+        </div>
+        <div v-else-if="membershipMode === 'new'">
           <div class="form-group">
             <label class="form-label">Name</label>
             <input
@@ -61,7 +75,7 @@
           </div>
         </div>
 
-        <div v-else>
+        <div v-else-if="membershipMode === 'guest'">
           <p class="membership-help">
             Checkout as guest without saving customer details.
           </p>
@@ -500,8 +514,6 @@
         </div>
       </section>
       <section v-else-if="activeTab === 'Customer'" class="customer-view">
-        <h2 class="customer-view-title">Customer Management</h2>
-
         <div class="customer-grid">
           <!-- Customer database -->
           <div class="customer-card">
@@ -562,13 +574,17 @@
           <div class="customer-card">
             <h3 class="customer-card-title">Discounts and promotions</h3>
             <div class="customer-card-actions">
-              <button type="button" class="btn-primary btn-sm" @click="showAddPromo = true">Add promotion</button>
+              <button type="button" class="btn-primary btn-sm" @click="openAddPromo">Add promotion</button>
             </div>
             <ul class="promo-list">
               <li v-for="p in promotions" :key="p.id" class="promo-item">
-                <span class="promo-name">{{ p.name }}</span>
-                <span class="promo-value">{{ p.type === 'percent' ? p.value + '% off' : '$' + p.value + ' off' }}</span>
-                <span v-if="p.validUntil" class="promo-until">Until {{ p.validUntil }}</span>
+                <div class="promo-item-content">
+                  <span class="promo-name">{{ p.name }}</span>
+                  <span v-if="p.code" class="promo-code">Code: {{ p.code }}</span>
+                  <span class="promo-value">{{ p.type === 'percent' ? p.value + '% off' : '$' + p.value + ' off' }}</span>
+                  <span v-if="p.validUntil" class="promo-until">Until {{ p.validUntil }}</span>
+                </div>
+                <button type="button" class="btn-icon btn-edit btn-sm" @click="openEditPromo(p)">Edit</button>
               </li>
               <li v-if="promotions.length === 0" class="empty-cell">No promotions</li>
             </ul>
@@ -616,13 +632,18 @@
           </div>
         </div>
 
-        <!-- Add promotion modal -->
-        <div v-if="showAddPromo" class="modal-overlay">
+        <!-- Add/Edit promotion modal -->
+        <div v-if="showPromoModal" class="modal-overlay" @click.self="closePromoModal">
           <div class="modal-card" @click.stop>
-            <h2 class="modal-title">Add promotion</h2>
+            <h2 class="modal-title">{{ editingPromo ? 'Edit promotion' : 'Add promotion' }}</h2>
             <div class="form-group">
               <label class="form-label">Name</label>
               <input v-model="newPromo.name" type="text" class="form-input" placeholder="e.g. Summer 10% off" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Discount code</label>
+              <input v-model="newPromo.code" type="text" class="form-input" placeholder="e.g. SUMMER10" />
+              <p class="form-hint">Code customers enter at checkout (e.g. SUMMER10)</p>
             </div>
             <div class="form-group">
               <label class="form-label">Type</label>
@@ -640,8 +661,8 @@
               <input v-model="newPromo.validUntil" type="text" class="form-input" placeholder="e.g. 2025-12-31" />
             </div>
             <div class="modal-actions">
-              <button type="button" class="btn-secondary" @click="showAddPromo = false">Cancel</button>
-              <button type="button" class="btn-primary" @click="addPromotion">Save</button>
+              <button type="button" class="btn-secondary" @click="closePromoModal">Cancel</button>
+              <button type="button" class="btn-primary" @click="savePromotion">{{ editingPromo ? 'Update' : 'Save' }}</button>
             </div>
           </div>
         </div>
@@ -767,14 +788,51 @@
                   </option>
                 </select>
               </div>
+              <div class="discount-code-row">
+                <span class="table-selector-label">Discount code</span>
+                <div class="discount-code-input-wrap">
+                  <input
+                    v-model="discountCodeInput"
+                    type="text"
+                    class="form-input discount-code-input"
+                    placeholder="e.g. SUMMER10"
+                    @keyup.enter="applyDiscountCode"
+                  />
+                  <button
+                    v-if="appliedPromo"
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    @click="removeDiscountCode"
+                  >
+                    Remove
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="btn-primary btn-sm"
+                    :disabled="!discountCodeInput.trim()"
+                    @click="applyDiscountCode"
+                  >
+                    Apply
+                  </button>
+                </div>
+                <p v-if="promoError" class="promo-error">{{ promoError }}</p>
+                <p v-else-if="appliedPromo" class="promo-applied">
+                  ✓ {{ appliedPromo.name }} applied
+                </p>
+              </div>
             </div>
           </div>
 
           <div class="orders-cart-footer">
             <div class="cart-totals">
               <div v-if="orderCartDiscountPercent > 0" class="totals-row totals-discount">
-                <span>Discount ({{ orderCartDiscountPercent }}%)</span>
-                <span>-${{ discountAmount.toFixed(2) }}</span>
+                <span>Membership ({{ orderCartDiscountPercent }}%)</span>
+                <span>-${{ membershipDiscountAmount.toFixed(2) }}</span>
+              </div>
+              <div v-if="promoDiscountAmount > 0" class="totals-row totals-discount">
+                <span>Promo ({{ appliedPromo?.name }})</span>
+                <span>-${{ promoDiscountAmount.toFixed(2) }}</span>
               </div>
               <div class="totals-row">
                 <span>Subtotal</span>
@@ -847,6 +905,9 @@ const searchQuery = ref('')
 const orderType = ref('dineIn') // 'dineIn' | 'takeOut'
 const selectedTable = ref(null)
 const orderCartCustomerId = ref(null) // Customer selected for current order (membership discount)
+const discountCodeInput = ref('')
+const appliedPromo = ref(null)
+const promoError = ref('')
 const receiptData = ref(null)
 const isLoading = ref(true)
 
@@ -935,13 +996,22 @@ const MEMBERSHIP_TIERS = [
   { id: 'gold', name: 'Gold', description: 'VIP', benefit: '15% off + priority seating + birthday reward', discountPercent: 15 },
 ]
 const getTierDiscountPercent = (tierId) => MEMBERSHIP_TIERS.find((t) => t.id === tierId)?.discountPercent ?? 0
-const customers = ref([])
+
+const { data: customersData, refresh: refreshCustomers } = await useFetch('/api/customers')
+const customers = computed(() => Array.isArray(customersData.value) ? customersData.value : [])
+const selectedCustomerForCheckout = computed(() => {
+  if (!orderCartCustomerId.value) return null
+  return customers.value.find((c) => c.id === orderCartCustomerId.value) ?? null
+})
+
 const completedOrderHistory = ref([])
-const promotions = ref([])
+const { data: promotionsData, refresh: refreshPromotions } = await useFetch('/api/promotions')
+const promotions = computed(() => Array.isArray(promotionsData.value) ? promotionsData.value : [])
 const showAddCustomer = ref(false)
-const showAddPromo = ref(false)
+const showPromoModal = ref(false)
+const editingPromo = ref(null)
 const newCustomer = ref({ name: '', email: '', phone: '', tier: 'bronze', points: 0 })
-const newPromo = ref({ name: '', type: 'percent', value: 10, validUntil: '' })
+const newPromo = ref({ name: '', code: '', type: 'percent', value: 10, validUntil: '' })
 
 const totalLoyaltyPoints = computed(() =>
   customers.value.reduce((sum, c) => sum + (c.points ?? 0), 0)
@@ -1036,34 +1106,87 @@ const topSellingToday = computed(() => {
     .slice(0, 8)
 })
 
-const addCustomer = () => {
+const addCustomer = async () => {
   const name = (newCustomer.value.name || '').trim()
   const email = (newCustomer.value.email || '').trim()
   if (!name || !email) return
-  customers.value.push({
-    id: Date.now(),
-    name,
-    email,
-    phone: (newCustomer.value.phone || '').trim() || null,
-    tier: newCustomer.value.tier || 'bronze',
-    points: 0,
-  })
-  newCustomer.value = { name: '', email: '', phone: '', tier: 'bronze', points: 0 }
-  showAddCustomer.value = false
+  try {
+    await $fetch('/api/customers', {
+      method: 'POST',
+      body: {
+        name,
+        email,
+        phone: (newCustomer.value.phone || '').trim() || null,
+        tier: newCustomer.value.tier || 'bronze',
+        points: 0,
+      },
+    })
+    await refreshCustomers()
+    newCustomer.value = { name: '', email: '', phone: '', tier: 'bronze', points: 0 }
+    showAddCustomer.value = false
+  } catch (e) {
+    alert(e.data?.statusMessage || e.message || 'Failed to add customer')
+  }
 }
 
-const addPromotion = () => {
+const openAddPromo = () => {
+  editingPromo.value = null
+  newPromo.value = { name: '', code: '', type: 'percent', value: 10, validUntil: '' }
+  showPromoModal.value = true
+}
+
+const openEditPromo = (p) => {
+  editingPromo.value = p
+  newPromo.value = {
+    name: p.name || '',
+    code: p.code || '',
+    type: p.type || 'percent',
+    value: p.value ?? 10,
+    validUntil: p.validUntil || '',
+  }
+  showPromoModal.value = true
+}
+
+const closePromoModal = () => {
+  showPromoModal.value = false
+  editingPromo.value = null
+  newPromo.value = { name: '', code: '', type: 'percent', value: 10, validUntil: '' }
+}
+
+const savePromotion = async () => {
   const name = (newPromo.value.name || '').trim()
-  if (!name) return
-  promotions.value.push({
-    id: Date.now(),
+  const code = (newPromo.value.code || '').trim().toUpperCase()
+  if (!name || !code) {
+    alert('Name and discount code are required')
+    return
+  }
+  const body = {
     name,
+    code,
     type: newPromo.value.type || 'percent',
     value: newPromo.value.value ?? 10,
     validUntil: (newPromo.value.validUntil || '').trim() || null,
-  })
-  newPromo.value = { name: '', type: 'percent', value: 10, validUntil: '' }
-  showAddPromo.value = false
+  }
+  try {
+    if (editingPromo.value) {
+      await $fetch(`/api/promotions/${editingPromo.value.id}`, {
+        method: 'PUT',
+        body,
+      })
+    } else {
+      await $fetch('/api/promotions', {
+        method: 'POST',
+        body,
+      })
+    }
+    await refreshPromotions()
+    closePromoModal()
+    if (appliedPromo.value && editingPromo.value && appliedPromo.value.id === editingPromo.value.id) {
+      appliedPromo.value = promotions.value.find((p) => p.id === editingPromo.value.id) ?? appliedPromo.value
+    }
+  } catch (e) {
+    alert(e.data?.statusMessage || e.message || 'Failed to save promotion')
+  }
 }
 
 // Load menu items from API
@@ -1149,13 +1272,59 @@ const orderCartDiscountPercent = computed(() => {
   return customer?.tier ? getTierDiscountPercent(customer.tier) : 0
 })
 
-const discountAmount = computed(() => {
+const membershipDiscountAmount = computed(() => {
   return rawSubtotal.value * (orderCartDiscountPercent.value / 100)
 })
 
-const subtotal = computed(() => {
-  return Math.max(0, rawSubtotal.value - discountAmount.value)
+const afterMembershipSubtotal = computed(() => {
+  return Math.max(0, rawSubtotal.value - membershipDiscountAmount.value)
 })
+
+const promoDiscountAmount = computed(() => {
+  const promo = appliedPromo.value
+  if (!promo) return 0
+  const sub = afterMembershipSubtotal.value
+  if (promo.type === 'percent') {
+    return sub * (Number(promo.value) / 100)
+  }
+  // fixed
+  return Math.min(Number(promo.value) || 0, sub)
+})
+
+const subtotal = computed(() => {
+  return Math.max(0, afterMembershipSubtotal.value - promoDiscountAmount.value)
+})
+
+const isPromoValid = (promo) => {
+  if (!promo?.code) return false
+  if (promo.validUntil) {
+    const until = new Date(promo.validUntil)
+    if (!isNaN(until.getTime()) && until < new Date()) return false
+  }
+  return true
+}
+
+const applyDiscountCode = () => {
+  const code = (discountCodeInput.value || '').trim().toUpperCase()
+  promoError.value = ''
+  appliedPromo.value = null
+  if (!code) return
+  const promo = promotions.value.find(
+    (p) => p.code && String(p.code).toUpperCase() === code && isPromoValid(p)
+  )
+  if (promo) {
+    appliedPromo.value = promo
+  } else {
+    const found = promotions.value.find((p) => p.code && String(p.code).toUpperCase() === code)
+    promoError.value = found ? 'This promotion has expired' : 'Invalid or expired discount code'
+  }
+}
+
+const removeDiscountCode = () => {
+  discountCodeInput.value = ''
+  appliedPromo.value = null
+  promoError.value = ''
+}
 
 const tax = computed(() => {
   return subtotal.value * TAX_RATE
@@ -1178,8 +1347,9 @@ const handleCheckout = () => {
     orderType: orderType.value,
     table: orderType.value === 'dineIn' ? selectedTable.value : null,
     date: new Date().toLocaleString(),
+    appliedPromo: appliedPromo.value ? { id: appliedPromo.value.id, name: appliedPromo.value.name, type: appliedPromo.value.type, value: appliedPromo.value.value } : null,
   }
-  membershipMode.value = 'new'
+  membershipMode.value = orderCartCustomerId.value ? 'selected' : 'new'
   membershipNewCustomer.value = {
     name: '',
     email: '',
@@ -1201,35 +1371,48 @@ const closeMembershipPopup = () => {
   pendingOrder.value = null
 }
 
-const confirmMembershipAndContinue = () => {
+const confirmMembershipAndContinue = async () => {
   if (!pendingOrder.value) return
 
   let attached = {}
-  if (membershipMode.value === 'new') {
+  if (membershipMode.value === 'selected' && selectedCustomerForCheckout.value) {
+    const c = selectedCustomerForCheckout.value
+    attached = {
+      customerId: c.id,
+      customerName: c.name,
+      membershipTier: c.tier,
+    }
+  } else if (membershipMode.value === 'new') {
     const name = (membershipNewCustomer.value.name || '').trim()
     const email = (membershipNewCustomer.value.email || '').trim()
     if (!name || !email) return
     const tier = membershipNewCustomer.value.tier || 'bronze'
-    const newId = Date.now()
-    const created = {
-      id: newId,
-      name,
-      email,
-      phone: (membershipNewCustomer.value.phone || '').trim() || null,
-      tier,
-      points: 0,
-    }
-    customers.value.push(created)
-    attached = {
-      customerId: created.id,
-      customerName: created.name,
-      membershipTier: created.tier,
-    }
-    membershipNewCustomer.value = {
-      name: '',
-      email: '',
-      phone: '',
-      tier: 'bronze',
+    try {
+      const created = await $fetch('/api/customers', {
+        method: 'POST',
+        body: {
+          name,
+          email,
+          phone: (membershipNewCustomer.value.phone || '').trim() || null,
+          tier,
+          points: 0,
+        },
+      })
+      await refreshCustomers()
+      attached = {
+        customerId: created.id,
+        customerName: created.name,
+        membershipTier: created.tier,
+      }
+      membershipNewCustomer.value = {
+        name: '',
+        email: '',
+        phone: '',
+        tier: 'bronze',
+      }
+    } catch (e) {
+      alert(e.data?.statusMessage || e.message || 'Failed to create customer')
+      return
     }
   } else {
     // Guest checkout
@@ -1243,7 +1426,14 @@ const confirmMembershipAndContinue = () => {
   const tier = attached.membershipTier
   const discountPct = tier ? getTierDiscountPercent(tier) : 0
   const rawSub = pendingOrder.value.items.reduce((s, i) => s + i.price * i.qty, 0)
-  const discSub = Math.max(0, rawSub * (1 - discountPct / 100))
+  let discSub = Math.max(0, rawSub * (1 - discountPct / 100))
+  const promo = pendingOrder.value.appliedPromo
+  if (promo) {
+    const promoDisc = promo.type === 'percent'
+      ? discSub * (Number(promo.value) / 100)
+      : Math.min(Number(promo.value) || 0, discSub)
+    discSub = Math.max(0, discSub - promoDisc)
+  }
   const tx = discSub * TAX_RATE
   const tot = discSub + tx
 
@@ -1294,7 +1484,7 @@ const completeQrPayment = () => {
   finalizeOrder({ paymentMethod: 'qr' })
 }
 
-const finalizeOrder = (paymentInfo = {}) => {
+const finalizeOrder = async (paymentInfo = {}) => {
   if (!pendingOrder.value) return
   const data = pendingOrder.value
   const targetKey = data.orderType === 'takeOut' ? 'takeOut' : data.table
@@ -1313,11 +1503,29 @@ const finalizeOrder = (paymentInfo = {}) => {
   if (tableNum && !tableOccupiedSince.value[tableNum]) {
     tableOccupiedSince.value[tableNum] = Date.now()
   }
+
+  // Award loyalty points: 1 point per $1 spent (membership customers only)
+  if (data.customerId && data.total > 0) {
+    const pointsToAdd = Math.floor(data.total)
+    if (pointsToAdd > 0) {
+      try {
+        await $fetch(`/api/customers/${data.customerId}`, {
+          method: 'PATCH',
+          body: { addPoints: pointsToAdd },
+        })
+        await refreshCustomers()
+      } catch (e) {
+        console.error('Failed to award loyalty points:', e)
+      }
+    }
+  }
+
   receiptData.value = { ...data, ...paymentInfo }
   completedOrderHistory.value.push({ ...data, ...paymentInfo, orderDateISO: new Date().toISOString() })
   closePaymentPopup()
   cart.value = []
   selectedTable.value = null
+  removeDiscountCode()
 }
 
 // Generate QR code when QR popup opens

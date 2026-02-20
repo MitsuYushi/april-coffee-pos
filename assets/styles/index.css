@@ -1229,6 +1229,40 @@ body {
   margin-top: 0.35rem;
 }
 
+.discount-code-row {
+  padding: 0.75rem 0;
+  border-top: 1px solid #f0f2f5;
+}
+
+.discount-code-input-wrap {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  align-items: center;
+}
+
+.discount-code-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.promo-error {
+  font-size: 0.8rem;
+  color: #c0392b;
+  margin-top: 0.35rem;
+}
+
+.promo-applied {
+  font-size: 0.85rem;
+  color: #27ae60;
+  margin-top: 0.35rem;
+}
+
+.btn-sm {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+}
+
 .totals-discount {
   color: #059669;
 }
@@ -1716,9 +1750,19 @@ body {
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+  justify-content: space-between;
   padding: 0.5rem 0;
   border-bottom: 1px solid #f0f2f5;
   font-size: 0.9rem;
+}
+
+.promo-item-content {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
 }
 
 .promo-item:last-child {
@@ -1728,6 +1772,12 @@ body {
 .promo-name {
   font-weight: 500;
   color: #1a1a1a;
+}
+
+.promo-code {
+  font-size: 0.85rem;
+  color: #1e3a5f;
+  font-family: monospace;
 }
 
 .promo-value {

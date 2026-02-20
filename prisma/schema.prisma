@@ -21,3 +21,25 @@ model MenuItem {
 
   @@index([category])
 }
+
+model Customer {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String
+  phone     String?
+  tier      String   @default("bronze") // bronze, silver, gold
+  points    Int      @default(0)        // Loyalty points (1 point per $1 spent)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Promotion {
+  id        Int      @id @default(autoincrement())
+  name      String
+  code      String?  @unique // e.g. "SUMMER10" - discount code for orders (required for new promos)
+  type      String   @default("percent") // percent | fixed
+  value     Float    // percent (e.g. 10) or fixed amount (e.g. 2.50)
+  validUntil String? // e.g. "2025-12-31"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
