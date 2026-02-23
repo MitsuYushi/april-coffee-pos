@@ -497,6 +497,8 @@ body {
    ===================== */
 .orders-view {
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
   gap: 1.25rem;
@@ -622,6 +624,8 @@ body {
   box-shadow: 0 1px 8px rgba(0, 0, 0, 0.06);
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   padding: 1rem 1.25rem 1.25rem;
 }
 
@@ -640,16 +644,16 @@ body {
 
 .orders-cart-body {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  min-height: 0;
 }
 
 .orders-cart-items {
-  flex: 1;
-  overflow-y: auto;
-  padding-right: 0.25rem;
+  flex-shrink: 0;
 }
 
 .orders-cart-item {
@@ -710,11 +714,13 @@ body {
 }
 
 .orders-cart-extra {
+  flex-shrink: 0;
   border-top: 1px solid #e5e7eb;
   padding-top: 0.5rem;
 }
 
 .orders-cart-footer {
+  flex-shrink: 0;
   border-top: 1px solid #e5e7eb;
   margin-top: 0.75rem;
   padding-top: 0.75rem;
@@ -1256,6 +1262,50 @@ body {
   font-size: 0.85rem;
   color: #27ae60;
   margin-top: 0.35rem;
+}
+
+.sugar-modal .sugar-modal-subtitle {
+  font-size: 0.9rem;
+  color: #6b5d52;
+  margin-bottom: 1rem;
+}
+
+.sugar-level-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.sugar-level-btn {
+  min-width: 56px;
+  min-height: 48px;
+  padding: 0.75rem 1.25rem;
+  border: 2px solid #e0e2e5;
+  background: #f0f2f5;
+  color: #1a1a1a;
+  font-size: 1rem;
+  font-weight: 600;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.sugar-level-btn:hover {
+  background: #e8eaed;
+  border-color: #d0d4d8;
+}
+
+.sugar-level-btn.selected {
+  background: #1e3a5f;
+  border-color: #1e3a5f;
+  color: #fff;
+}
+
+.receipt-item-note {
+  font-size: 0.85em;
+  color: #6b5d52;
+  font-weight: 400;
 }
 
 .btn-sm {

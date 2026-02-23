@@ -90,6 +90,29 @@
       </div>
     </div>
 
+    <!-- Sugar level modal (for Drink items) - must be at root so it shows on Orders tab -->
+    <div v-if="productToAddWithSugar" class="modal-overlay" @click.self="closeSugarModal">
+      <div class="modal-card sugar-modal">
+        <h3 class="modal-title">{{ productToAddWithSugar?.name }}</h3>
+        <p class="sugar-modal-subtitle">Select sugar level (%)</p>
+        <div class="sugar-level-btns">
+          <button
+            v-for="level in SUGAR_LEVELS"
+            :key="level"
+            type="button"
+            :class="['sugar-level-btn', { selected: selectedSugarLevel === level }]"
+            @click="selectedSugarLevel = level"
+          >
+            {{ level }}%
+          </button>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" @click="closeSugarModal">Cancel</button>
+          <button type="button" class="btn-primary" @click="confirmAddDrinkWithSugar">Add to cart</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Payment method popup -->
     <div v-if="paymentPopup === 'method'" class="modal-overlay">
       <div class="modal-card payment-method-modal" @click.stop>
@@ -180,8 +203,11 @@
           </div>
           <hr class="receipt-divider" />
           <div class="receipt-items">
-            <div v-for="item in receiptData.items" :key="item.id" class="receipt-row">
-              <span>{{ item.name }} × {{ item.qty }}</span>
+            <div v-for="(item, idx) in receiptData.items" :key="idx" class="receipt-row">
+              <span>
+                {{ item.name }} × {{ item.qty }}
+                <span v-if="item.sugarLevel != null" class="receipt-item-note">(Sugar {{ item.sugarLevel }}%)</span>
+              </span>
               <span>${{ (item.price * item.qty).toFixed(2) }}</span>
             </div>
           </div>
@@ -563,7 +589,7 @@
             <h3 class="customer-card-title">Customer order history</h3>
             <div class="order-history-list">
               <div v-for="(ord, idx) in completedOrderHistory.slice().reverse()" :key="idx" class="order-history-item">
-                <span class="order-history-meta">{{ ord.date }} · {{ ord.orderType === 'takeOut' ? 'Take out' : `Table ${ord.table}` }}</span>
+                <span class="order-history-meta">{{ ord.date }} · {{ ord.customerName || 'Guest' }} · {{ ord.orderType === 'takeOut' ? 'Take out' : `Table ${ord.table}` }}</span>
                 <span class="order-history-total">${{ ord.total?.toFixed(2) ?? '0.00' }}</span>
               </div>
               <p v-if="completedOrderHistory.length === 0" class="empty-cell">No orders recorded yet</p>
@@ -666,6 +692,7 @@
             </div>
           </div>
         </div>
+
       </section>
       <section v-else-if="activeTab === 'Orders'" class="orders-view">
         <div class="orders-left">
@@ -699,7 +726,7 @@
                 :key="product.id"
                 type="button"
                 class="orders-product-card"
-                @click="addToCart(product)"
+                @click="onProductClick(product)"
               >
                 <div class="orders-product-image-wrap">
                   <img
@@ -732,14 +759,14 @@
           <div class="orders-cart-body">
             <div class="orders-cart-items">
               <p v-if="cart.length === 0" class="empty-cart">No items yet</p>
-              <div v-for="item in cart" :key="item.id" class="orders-cart-item">
+              <div v-for="(item, idx) in cart" :key="`${item.id}-${item.sugarLevel ?? 'n'}-${idx}`" class="orders-cart-item">
                 <span class="orders-item-qty">{{ item.qty }}</span>
                 <div class="orders-item-main">
                   <span class="orders-item-name">{{ item.name }}</span>
-                  <span class="orders-item-note">No notes</span>
+                  <span class="orders-item-note">{{ item.sugarLevel != null ? `Sugar ${item.sugarLevel}%` : 'No notes' }}</span>
                 </div>
                 <span class="orders-item-price">${{ (item.price * item.qty).toFixed(2) }}</span>
-                <button type="button" class="orders-item-remove" @click="removeFromCart(item.id)">
+                <button type="button" class="orders-item-remove" @click="removeFromCart(idx)">
                   Remove
                 </button>
               </div>
@@ -874,6 +901,7 @@ import QRCode from 'qrcode'
 
 const TAX_RATE = 0.1
 const TABLE_COUNT = 15
+const SUGAR_LEVELS = [0, 30, 50, 75, 100]
 
 const PRODUCTS = ref([])
 const CATEGORIES = ref([])
@@ -908,6 +936,8 @@ const orderCartCustomerId = ref(null) // Customer selected for current order (me
 const discountCodeInput = ref('')
 const appliedPromo = ref(null)
 const promoError = ref('')
+const productToAddWithSugar = ref(null)
+const selectedSugarLevel = ref(50)
 const receiptData = ref(null)
 const isLoading = ref(true)
 
@@ -1239,27 +1269,58 @@ const setOrdersCategory = (chip) => {
   }
 }
 
-const addToCart = (product) => {
-  const existing = cart.value.find((item) => item.id === product.id)
-  if (existing) {
-    existing.qty += 1
+const onProductClick = (product) => {
+  if (product.category === 'Drink') {
+    productToAddWithSugar.value = product
+    selectedSugarLevel.value = 50
   } else {
-    cart.value.push({ ...product, qty: 1 })
+    addToCart(product)
   }
 }
 
-const updateQuantity = (id, delta) => {
-  const item = cart.value.find((item) => item.id === id)
+const closeSugarModal = () => {
+  productToAddWithSugar.value = null
+}
+
+const confirmAddDrinkWithSugar = () => {
+  if (productToAddWithSugar.value) {
+    addToCart(productToAddWithSugar.value, selectedSugarLevel.value)
+    closeSugarModal()
+  }
+}
+
+const addToCart = (product, sugarLevel = null) => {
+  const isDrink = product.category === 'Drink'
+  const matchFn = (item) => {
+    if (item.id !== product.id) return false
+    if (isDrink && sugarLevel != null) return item.sugarLevel === sugarLevel
+    if (!isDrink) return item.sugarLevel == null
+    return false
+  }
+  const existing = cart.value.find(matchFn)
+  if (existing) {
+    existing.qty += 1
+  } else {
+    const item = { ...product, qty: 1 }
+    if (isDrink && sugarLevel != null) item.sugarLevel = sugarLevel
+    cart.value.push(item)
+  }
+}
+
+const updateQuantity = (id, sugarLevel, delta) => {
+  const matchFn = (item) => item.id === id && (sugarLevel == null ? item.sugarLevel == null : item.sugarLevel === sugarLevel)
+  const item = cart.value.find(matchFn)
   if (item) {
     item.qty = Math.max(0, item.qty + delta)
     if (item.qty === 0) {
-      removeFromCart(id)
+      const idx = cart.value.findIndex(matchFn)
+      if (idx >= 0) cart.value.splice(idx, 1)
     }
   }
 }
 
-const removeFromCart = (id) => {
-  cart.value = cart.value.filter((item) => item.id !== id)
+const removeFromCart = (index) => {
+  cart.value.splice(index, 1)
 }
 
 const rawSubtotal = computed(() => {
@@ -1491,7 +1552,8 @@ const finalizeOrder = async (paymentInfo = {}) => {
   const existing = (tableOrders.value[targetKey] || []).map((i) => ({ ...i }))
   const merged = [...existing]
   for (const item of data.items) {
-    const idx = merged.findIndex((m) => m.id === item.id)
+    const matchFn = (m) => m.id === item.id && (m.sugarLevel == null ? item.sugarLevel == null : m.sugarLevel === item.sugarLevel)
+    const idx = merged.findIndex(matchFn)
     if (idx >= 0) {
       merged[idx] = { ...merged[idx], qty: merged[idx].qty + item.qty }
     } else {
