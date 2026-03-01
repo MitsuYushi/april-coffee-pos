@@ -505,10 +505,6 @@
           <span class="table-legend-item"><span class="table-legend-dot occupied"></span> Occupied</span>
           <span class="table-legend-item"><span class="table-legend-dot reserved"></span> Reserved</span>
         </div>
-        <div class="table-management-actions">
-          <button type="button" class="btn-primary" @click="showReservationsModal = true">Reservations</button>
-          <button type="button" class="btn-primary" @click="handleTableNewOrder()">New order</button>
-        </div>
         <div class="tables-grid table-management-grid">
           <div
             v-for="tableNum in TABLE_COUNT"
@@ -536,6 +532,25 @@
               <div class="table-mgmt-detail">Name: {{ tableMeta[tableNum]?.reservedName || '—' }}</div>
               <div class="table-mgmt-detail">Guests: {{ tableMeta[tableNum]?.guests ?? '—' }}</div>
             </template>
+            <div class="table-mgmt-actions">
+              <button
+                v-if="getTableStatus(tableNum) === 'reserved'"
+                type="button"
+                class="btn-secondary btn-sm"
+                @click="removeReservation(tableNum)"
+              >
+                Remove
+              </button>
+              <button
+                v-else
+                type="button"
+                class="btn-primary btn-sm"
+                @click="openReserveForTable(tableNum)"
+              >
+                Reserve
+              </button>
+              <button type="button" class="btn-primary btn-sm" @click="handleTableNewOrder(tableNum)">Order</button>
+            </div>
           </div>
         </div>
       </section>
@@ -992,7 +1007,19 @@ const tableStatusCounts = computed(() => {
   }
   return { occupied, available, reserved }
 })
-const handleTableNewOrder = () => {
+const openReserveForTable = (tableNum) => {
+  newReservation.value = { tableNum, time: '', name: '', guests: 4 }
+  reservationError.value = false
+  showReservationsModal.value = true
+}
+const removeReservation = (tableNum) => {
+  const next = { ...tableMeta.value }
+  delete next[tableNum]
+  tableMeta.value = next
+}
+const handleTableNewOrder = (tableNum) => {
+  orderType.value = 'dineIn'
+  selectedTable.value = tableNum
   activeTab.value = 'Orders'
 }
 const saveReservation = () => {

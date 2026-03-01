@@ -2,6 +2,13 @@ import prisma from '~/server/utils/prisma'
 
 export default defineEventHandler(async (event) => {
   try {
+    if (!prisma?.customer) {
+      throw createError({
+        statusCode: 503,
+        statusMessage: 'Database not ready. Stop the app, run: npm run prisma:generate && npm run prisma:migrate, then restart.',
+      })
+    }
+
     const body = await readBody(event)
     const { name, email, phone, tier, points } = body
 
